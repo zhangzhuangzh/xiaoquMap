@@ -1,0 +1,31 @@
+<!--index.wxml-->
+<view class="container">
+  <view class="search-bar">
+    <picker mode="multiSelector"
+            range="{{[provinceList, cityList]}}"
+            value="{{provinceCityIndex}}"
+            bindchange="onProvinceCityChange"
+            bindcolumnchange="onProvinceCityColumnChange">
+      <view class="picker" style="width:100%;padding:10rpx;border:1rpx solid #e5e5e5;border-radius:6rpx;background:#fff;margin-bottom:10rpx;">
+        {{selectedProvince ? selectedProvince : '请选择省'}}
+        {{selectedCity ? ' - ' + selectedCity : ''}}
+      </view>
+    </picker>
+    <input placeholder="请输入小区名称" bindinput="onInputEstate" value="{{estateName}}" />
+    <input placeholder="请输入街道名称" bindinput="onInputStreet" value="{{streetName}}" />
+  </view>
+  <!-- 搜索结果列表 -->
+  <view wx:if="{{showSearchResult}}">
+    <view style="background:#fff;border:1px solid #eee;margin:10rpx 0;">
+      <view wx:for="{{searchResultList}}" wx:key="uid" data-index="{{index}}" bindtap="onSelectSearchResult" style="padding:16rpx;border-bottom:1px solid #eee;">
+        <text>{{item.name}}</text>
+        <text style="color:#888;font-size:24rpx;margin-left:16rpx;">{{item.address}}</text>
+      </view>
+    </view>
+  </view>
+  <!-- 展示选中街道 -->
+  <view wx:if="{{selectedStreet}}" style="margin:10rpx 0;color:#07c160;">已选街道：{{selectedStreet}}</view>
+  <map id="map" longitude="{{longitude}}" latitude="{{latitude}}" markers="{{markers}}" style="width: 100%; height: 500px;" />
+  <cloud-tip-modal showTipProps="{{showTip}}" title="{{title}}" content="{{content}}"></cloud-tip-modal>
+</view>
+```
