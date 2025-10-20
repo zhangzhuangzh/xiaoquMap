@@ -239,12 +239,27 @@ Page({
   onSelectSearchResult: function(e) {
     const idx = e.currentTarget.dataset.index;
     const item = this.data.searchResultList[idx];
-    // 若有 location 字段则精准定位
+    // 只显示街道信息（去除省市等前缀）
+    let streetOnly = "";
+    if (item.address) {
+      // 尝试去除省市区等前缀，只保留街道及后续信息
+      // 常见格式：省市区/县/镇/街道/小区名
+      // 取最后一个“区”或“县”或“市”或“镇”或“街道”后的内容
+      const match = item.address.match(/(?:区|县|市|镇|街道)(.*)/);
+      if (match && match[1]) {
+        streetOnly = match[1].replace(/^\s*-\s*/, '').trim();
+      } else {
+        // 若无法匹配，直接用原始address
+        streetOnly = item.address;
+      }
+    }
+    // 获取选中项的经纬度信息并在地图中定位标记，并同步街道信息到输入框
     if (item.location && typeof item.location.lng === "number" && typeof item.location.lat === "number") {
       this.setData({
         selectedSearchItem: item,
         estateName: item.name,
         selectedStreet: item.address || "",
+        streetName: streetOnly, // 只显示街道信息
         longitude: item.location.lng,
         latitude: item.location.lat,
         markers: [{
@@ -256,40 +271,7 @@ Page({
         showSearchResult: false
       });
     } else {
-      // 若无 location 字段，尝试用 place/v2/search 精准查找
-      wx.request({
-        url: "https://api.map.baidu.com/place/v2/search",
-        data: {
-          query: item.name,
-          region: this.data.selectedCity || this.data.selectedProvince || "全国",
-          output: "json",
-          ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy",
-        },
-        success: (res) => {
-          if (res.data.status === 0 && res.data.results && res.data.results.length > 0 && res.data.results[0].location) {
-            const loc = res.data.results[0].location;
-            this.setData({
-              selectedSearchItem: item,
-              estateName: item.name,
-              selectedStreet: item.address || "",
-              longitude: loc.lng,
-              latitude: loc.lat,
-              markers: [{
-                id: 1,
-                longitude: loc.lng,
-                latitude: loc.lat,
-                title: item.name,
-              }],
-              showSearchResult: false
-            });
-          } else {
-            wx.showToast({ title: "未能获取该小区位置", icon: "none" });
-          }
-        },
-        fail: () => {
-          wx.showToast({ title: "定位服务异常", icon: "none" });
-        }
-      });
+      wx.showToast({ title: "未能获取该小区经纬度", icon: "none" });
     }
   },
 
