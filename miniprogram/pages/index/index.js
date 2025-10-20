@@ -1,4 +1,70 @@
+// 腾讯/高德地图(GCJ-02)坐标转百度地图(BD-09)坐标
+function qqMapTransBMap(lng, lat) {
+  let x_pi = 3.14159265358979324 * 3000.0 / 180.0;
+  let x = lng;
+  let y = lat;
+  let z = Math.sqrt(x * x + y * y) + 0.00002 * Math.sin(y * x_pi);
+  let theta = Math.atan2(y, x) + 0.000003 * Math.cos(x * x_pi);
+  let lngs = z * Math.cos(theta) + 0.0065;
+  let lats = z * Math.sin(theta) + 0.006;
+  return { lng: lngs, lat: lats };
+}
 // index.js
+// 坐标转换工具：WGS-84 <-> GCJ-02 <-> BD-09
+// BD-09 -> GCJ-02
+function bd09ToGcj02(bd_lng, bd_lat) {
+  var x = bd_lng - 0.0065;
+  var y = bd_lat - 0.006;
+  var z = Math.sqrt(x * x + y * y) - 0.00002 * Math.sin(y * Math.PI);
+  var theta = Math.atan2(y, x) - 0.000003 * Math.cos(x * Math.PI);
+  var gg_lng = z * Math.cos(theta);
+  var gg_lat = z * Math.sin(theta);
+  return [gg_lng, gg_lat];
+}
+function wgs84ToGcj02(lng, lat) {
+  function outOfChina(lng, lat) {
+    return (lng < 72.004 || lng > 137.8347) || (lat < 0.8293 || lat > 55.8271);
+  }
+  if (outOfChina(lng, lat)) return [lng, lat];
+  var a = 6378245.0, ee = 0.00669342162296594323;
+  var dLat = transformLat(lng - 105.0, lat - 35.0);
+  var dLng = transformLng(lng - 105.0, lat - 35.0);
+  var radLat = lat / 180.0 * Math.PI;
+  var magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  var sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * Math.PI);
+  dLng = (dLng * 180.0) / (a / sqrtMagic * Math.cos(radLat) * Math.PI);
+  var mgLat = lat + dLat;
+  var mgLng = lng + dLng;
+  return [mgLng, mgLat];
+}
+function transformLat(x, y) {
+  var ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+  ret += (20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin(y / 3.0 * Math.PI)) * 2.0 / 3.0;
+  ret += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0;
+  return ret;
+}
+function transformLng(x, y) {
+  var ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+  ret += (20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin(x / 3.0 * Math.PI)) * 2.0 / 3.0;
+  ret += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0;
+  return ret;
+}
+function gcj02ToBd09(lng, lat) {
+  var x = lng, y = lat;
+  var z = Math.sqrt(x * x + y * y) + 0.00002 * Math.sin(y * Math.PI);
+  var theta = Math.atan2(y, x) + 0.000003 * Math.cos(x * Math.PI);
+  var bdLng = z * Math.cos(theta) + 0.0065;
+  var bdLat = z * Math.sin(theta) + 0.006;
+  return [bdLng, bdLat];
+}
+function wgs84ToBd09(lng, lat) {
+  const [gcjLng, gcjLat] = wgs84ToGcj02(lng, lat);
+  return gcj02ToBd09(gcjLng, gcjLat);
+}
 Page({
   data: {
     showTip: false,
@@ -66,27 +132,37 @@ Page({
     wx.getLocation({
       type: 'wgs84',
       success: (res) => {
+        // 打印原始定位坐标
+        console.log('原始定位 WGS-84:', res.longitude, res.latitude);
+        // 转换为GCJ-02用于微信地图组件
+        const [gcjLng, gcjLat] = wgs84ToGcj02(res.longitude, res.latitude);
+        console.log('转换后 GCJ-02:', gcjLng, gcjLat);
+        // 再转为BD-09用于百度API
+        const [bdLng, bdLat] = gcj02ToBd09(gcjLng, gcjLat);
+        console.log('转换后 BD-09:', bdLng, bdLat);
         this.setData({
-          longitude: res.longitude,
-          latitude: res.latitude,
+          longitude: gcjLng,
+          latitude: gcjLat,
           markers: [{
             id: 1,
-            longitude: res.longitude,
-            latitude: res.latitude,
+            longitude: gcjLng,
+            latitude: gcjLat,
             title: '当前位置',
+            width: 32,
+            height: 32
           }],
         });
         this.currentLocation = {
-          longitude: res.longitude,
-          latitude: res.latitude
+          longitude: gcjLng,
+          latitude: gcjLat
         };
-        // 逆地理解析获取城市名
+        // 逆地理解析获取城市名（百度API需用BD-09坐标）
         wx.request({
           url: "https://api.map.baidu.com/reverse_geocoding/v3/",
           data: {
             ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy",
             output: "json",
-            location: `${res.latitude},${res.longitude}`
+            location: `${bdLat},${bdLng}`
           },
           success: (geoRes) => {
             if (geoRes.data.status === 0 && geoRes.data.result && geoRes.data.result.addressComponent) {
@@ -255,21 +331,30 @@ Page({
     }
     // 获取选中项的经纬度信息并在地图中定位标记，并同步街道信息到输入框
     if (item.location && typeof item.location.lng === "number" && typeof item.location.lat === "number") {
+      // 打印百度API原始坐标
+      console.log('百度API返回 BD-09:', item.location.lng, item.location.lat);
+      // BD-09转GCJ-02
+      const [gcjLng, gcjLat] = bd09ToGcj02(item.location.lng, item.location.lat);
+      console.log('转换后 GCJ-02:', gcjLng, gcjLat);
+      // 地图赋值前打印
       this.setData({
         selectedSearchItem: item,
         estateName: item.name,
         selectedStreet: item.address || "",
         streetName: streetOnly, // 只显示街道信息
-        longitude: item.location.lng,
-        latitude: item.location.lat,
+        longitude: gcjLng,
+        latitude: gcjLat,
         markers: [{
           id: 1,
-          longitude: item.location.lng,
-          latitude: item.location.lat,
+          longitude: gcjLng,
+          latitude: gcjLat,
           title: item.name,
+          width: 32,
+          height: 32
         }],
         showSearchResult: false
       });
+      console.log('地图赋值 GCJ-02:', gcjLng, gcjLat);
     } else {
       wx.showToast({ title: "未能获取该小区经纬度", icon: "none" });
     }
@@ -279,11 +364,18 @@ Page({
     wx.showLoading({
       title: '',
     });
+    // 假设需要上传当前地图坐标给后台（如数据库），自动转换为百度坐标
+    const gcjLng = this.data.longitude;
+    const gcjLat = this.data.latitude;
+    const bdCoord = qqMapTransBMap(gcjLng, gcjLat);
+    console.log('上传百度坐标:', bdCoord.lng, bdCoord.lat);
     wx.cloud
       .callFunction({
         name: 'quickstartFunctions',
         data: {
           type: 'createCollection',
+          bdLongitude: bdCoord.lng,
+          bdLatitude: bdCoord.lat
         },
       })
       .then((resp) => {
