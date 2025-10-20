@@ -3,8 +3,8 @@ Page({
   data: {
     showTip: false,
     provinceCityList: [
-      { name: "北京市", cities: ["北京市"] },
       { name: "天津市", cities: ["天津市"] },
+      { name: "北京市", cities: ["北京市"] },
       { name: "上海市", cities: ["上海市"] },
       { name: "重庆市", cities: ["重庆市"] },
       { name: "河北省", cities: ["石家庄市","唐山市","秦皇岛市","邯郸市","邢台市","保定市","张家口市","承德市","沧州市","廊坊市","衡水市"] },
@@ -44,8 +44,8 @@ Page({
     provinceCityIndex: [0, 0],
     estateName: "",
     streetName: "",
-    longitude: 116.397428, // 默认北京
-    latitude: 39.90923,
+    longitude: 117.10, // 默认天津
+    latitude: 39.10,
     markers: [],
     powerList: [
       {
@@ -60,13 +60,11 @@ Page({
     showSearchResult: false,
     selectedSearchItem: null,
     selectedStreet: "",
-    searchTimer: null, // 新增防抖定时器
   },
 
   onLoad: function() {
-    // 获取当前定位
     wx.getLocation({
-      type: 'gcj02',
+      type: 'wgs84',
       success: (res) => {
         this.setData({
           longitude: res.longitude,
@@ -78,20 +76,58 @@ Page({
             title: '当前位置',
           }],
         });
+        this.currentLocation = {
+          longitude: res.longitude,
+          latitude: res.latitude
+        };
+        // 逆地理解析获取城市名
+        wx.request({
+          url: "https://api.map.baidu.com/reverse_geocoding/v3/",
+          data: {
+            ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy",
+            output: "json",
+            location: `${res.latitude},${res.longitude}`
+          },
+          success: (geoRes) => {
+            if (geoRes.data.status === 0 && geoRes.data.result && geoRes.data.result.addressComponent) {
+              const cityName = geoRes.data.result.addressComponent.city.replace(/市$/, "");
+              // 查找城市在省市列表中的索引
+              let provinceIdx = 0, cityIdx = 0;
+              for (let i = 0; i < this.data.provinceCityList.length; i++) {
+                const cities = this.data.provinceCityList[i].cities;
+                const idx = cities.findIndex(c => c.replace(/市$/, "") === cityName);
+                if (idx !== -1) {
+                  provinceIdx = i;
+                  cityIdx = idx;
+                  break;
+                }
+              }
+              const provinceList = this.data.provinceCityList.map(item => item.name);
+              const cityList = this.data.provinceCityList[provinceIdx].cities;
+              this.setData({
+                provinceList,
+                cityList,
+                selectedProvince: provinceList[provinceIdx],
+                selectedCity: cityList[cityIdx],
+                provinceCityIndex: [provinceIdx, cityIdx]
+              });
+            }
+          }
+        });
       },
       fail: () => {
         wx.showToast({ title: "定位失败，已显示默认位置", icon: "none" });
+        // 默认初始化省市
+        const provinceList = this.data.provinceCityList.map(item => item.name);
+        const cityList = this.data.provinceCityList[0].cities;
+        this.setData({
+          provinceList,
+          cityList,
+          selectedProvince: provinceList[0],
+          selectedCity: cityList[0],
+          provinceCityIndex: [0, 0]
+        });
       }
-    });
-    // 初始化省份列表
-    const provinceList = this.data.provinceCityList.map(item => item.name);
-    const cityList = this.data.provinceCityList[0].cities;
-    this.setData({
-      provinceList,
-      cityList,
-      selectedProvince: provinceList[0],
-      selectedCity: cityList[0],
-      provinceCityIndex: [0, 0]
     });
   },
 
@@ -139,10 +175,10 @@ Page({
       selectedStreet: ""
     });
     // 防抖自动搜索
-    if (this.data.searchTimer) {
-      clearTimeout(this.data.searchTimer);
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
     }
-    this.data.searchTimer = setTimeout(() => {
+    this.searchTimer = setTimeout(() => {
       this.onSearchEstate();
     }, 1000);
   },
@@ -168,25 +204,24 @@ Page({
   // 搜索时使用 selectedProvince 和 selectedCity
   onSearchEstate: function() {
     const estate = this.data.estateName;
-    const province = this.data.selectedProvince;
-    const city = this.data.selectedCity;
+    // 只在选中城市中搜索
+    const region = this.data.selectedCity || "全国";
     if (!estate) {
       wx.showToast({ title: "请输入小区名称", icon: "none" });
       return;
     }
-    // 百度地图模糊检索接口
     wx.request({
       url: "https://api.map.baidu.com/place/v2/suggestion",
       data: {
         query: estate,
-        region: city || province || "全国",
-        city_limit: false,
+        region: region,
+        city_limit: true, // 只在选中城市内搜索
         output: "json",
-        ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy",
+        ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy"
+        // 不传 location 字段
       },
       success: (res) => {
         if (res.data.status === 0 && res.data.result && res.data.result.length > 0) {
-          // 展示模糊搜索结果
           this.setData({
             searchResultList: res.data.result,
             showSearchResult: true
@@ -204,21 +239,58 @@ Page({
   onSelectSearchResult: function(e) {
     const idx = e.currentTarget.dataset.index;
     const item = this.data.searchResultList[idx];
-    // 选中后填充街道、地图定位
-    this.setData({
-      selectedSearchItem: item,
-      estateName: item.name,
-      selectedStreet: item.address || "",
-      longitude: item.location.lng,
-      latitude: item.location.lat,
-      markers: [{
-        id: 1,
+    // 若有 location 字段则精准定位
+    if (item.location && typeof item.location.lng === "number" && typeof item.location.lat === "number") {
+      this.setData({
+        selectedSearchItem: item,
+        estateName: item.name,
+        selectedStreet: item.address || "",
         longitude: item.location.lng,
         latitude: item.location.lat,
-        title: item.name,
-      }],
-      showSearchResult: false
-    });
+        markers: [{
+          id: 1,
+          longitude: item.location.lng,
+          latitude: item.location.lat,
+          title: item.name,
+        }],
+        showSearchResult: false
+      });
+    } else {
+      // 若无 location 字段，尝试用 place/v2/search 精准查找
+      wx.request({
+        url: "https://api.map.baidu.com/place/v2/search",
+        data: {
+          query: item.name,
+          region: this.data.selectedCity || this.data.selectedProvince || "全国",
+          output: "json",
+          ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy",
+        },
+        success: (res) => {
+          if (res.data.status === 0 && res.data.results && res.data.results.length > 0 && res.data.results[0].location) {
+            const loc = res.data.results[0].location;
+            this.setData({
+              selectedSearchItem: item,
+              estateName: item.name,
+              selectedStreet: item.address || "",
+              longitude: loc.lng,
+              latitude: loc.lat,
+              markers: [{
+                id: 1,
+                longitude: loc.lng,
+                latitude: loc.lat,
+                title: item.name,
+              }],
+              showSearchResult: false
+            });
+          } else {
+            wx.showToast({ title: "未能获取该小区位置", icon: "none" });
+          }
+        },
+        fail: () => {
+          wx.showToast({ title: "定位服务异常", icon: "none" });
+        }
+      });
+    }
   },
 
   onClickDatabase(powerList,selectedItem) {
