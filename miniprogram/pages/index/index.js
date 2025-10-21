@@ -166,7 +166,10 @@ Page({
           },
           success: (geoRes) => {
             if (geoRes.data.status === 0 && geoRes.data.result && geoRes.data.result.addressComponent) {
-              const cityName = geoRes.data.result.addressComponent.city.replace(/市$/, "");
+              const addressComp = geoRes.data.result.addressComponent;
+              const cityName = addressComp.city.replace(/市$/, "");
+              // 新增：获取行政街道（town）字段
+              const adminStreet = addressComp.town || "";
               // 查找城市在省市列表中的索引
               let provinceIdx = 0, cityIdx = 0;
               for (let i = 0; i < this.data.provinceCityList.length; i++) {
@@ -185,7 +188,8 @@ Page({
                 cityList,
                 selectedProvince: provinceList[provinceIdx],
                 selectedCity: cityList[cityIdx],
-                provinceCityIndex: [provinceIdx, cityIdx]
+                provinceCityIndex: [provinceIdx, cityIdx],
+                administrativeStreet: adminStreet // 新增：存储行政街道
               });
             }
           }
@@ -329,32 +333,71 @@ Page({
         streetOnly = item.address;
       }
     }
-    // 获取选中项的经纬度信息并在地图中定位标记，并同步街道信息到输入框
+    // 获取选中项的经纬度信息并在地图中定位标记，并同步行政街道到输入框
     if (item.location && typeof item.location.lng === "number" && typeof item.location.lat === "number") {
       // 打印百度API原始坐标
       console.log('百度API返回 BD-09:', item.location.lng, item.location.lat);
       // BD-09转GCJ-02
       const [gcjLng, gcjLat] = bd09ToGcj02(item.location.lng, item.location.lat);
       console.log('转换后 GCJ-02:', gcjLng, gcjLat);
-      // 地图赋值前打印
-      this.setData({
-        selectedSearchItem: item,
-        estateName: item.name,
-        selectedStreet: item.address || "",
-        streetName: streetOnly, // 只显示街道信息
-        longitude: gcjLng,
-        latitude: gcjLat,
-        markers: [{
-          id: 1,
-          longitude: gcjLng,
-          latitude: gcjLat,
-          title: item.name,
-          width: 32,
-          height: 32
-        }],
-        showSearchResult: false
+      // 新增：调用百度逆地理API获取行政街道
+      wx.request({
+        url: "https://api.map.baidu.com/reverse_geocoding/v3/",
+        data: {
+          ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy",
+          output: "json",
+          location: `${item.location.lat},${item.location.lng}`
+        },
+        success: (geoRes) => {
+          let adminStreet = "";
+          if (geoRes.data.status === 0 && geoRes.data.result && geoRes.data.result.addressComponent) {
+            const addressComp = geoRes.data.result.addressComponent;
+            adminStreet = addressComp.town || "";
+            console.log('百度逆地理API addressComponent:', addressComp);
+          } else {
+            console.warn('百度逆地理API未返回行政街道');
+          }
+          this.setData({
+            selectedSearchItem: item,
+            estateName: item.name,
+            selectedStreet: item.address || "",
+            streetName: adminStreet || item.administrativeStreet || streetOnly,
+            longitude: gcjLng,
+            latitude: gcjLat,
+            markers: [{
+              id: 1,
+              longitude: gcjLng,
+              latitude: gcjLat,
+              title: item.name,
+              width: 32,
+              height: 32
+            }],
+            showSearchResult: false
+          });
+          console.log('地图赋值 GCJ-02:', gcjLng, gcjLat);
+        },
+        fail: (err) => {
+          console.error('百度逆地理API请求失败', err);
+          // 回退原逻辑
+          this.setData({
+            selectedSearchItem: item,
+            estateName: item.name,
+            selectedStreet: item.address || "",
+            streetName: item.administrativeStreet || streetOnly,
+            longitude: gcjLng,
+            latitude: gcjLat,
+            markers: [{
+              id: 1,
+              longitude: gcjLng,
+              latitude: gcjLat,
+              title: item.name,
+              width: 32,
+              height: 32
+            }],
+            showSearchResult: false
+          });
+        }
       });
-      console.log('地图赋值 GCJ-02:', gcjLng, gcjLat);
     } else {
       wx.showToast({ title: "未能获取该小区经纬度", icon: "none" });
     }

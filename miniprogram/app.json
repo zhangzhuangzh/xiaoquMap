@@ -1,4 +1,10 @@
 {
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于地图定位和推荐附近小区"
+    }
+  },
+  "requiredPrivateInfos": ["getLocation"],
   "pages": [
     "pages/index/index",
     "pages/example/index"
