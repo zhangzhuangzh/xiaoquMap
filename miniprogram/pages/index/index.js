@@ -160,7 +160,7 @@ Page({
         wx.request({
           url: "https://api.map.baidu.com/reverse_geocoding/v3/",
           data: {
-            ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy",
+            ak: "xYWn15KPWWsG37Rsnd3M3NPWKlrf3RUJ",
             output: "json",
             location: `${bdLat},${bdLng}`
           },
@@ -297,7 +297,7 @@ Page({
         region: region,
         city_limit: true, // 只在选中城市内搜索
         output: "json",
-        ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy"
+        ak: "xYWn15KPWWsG37Rsnd3M3NPWKlrf3RUJ"
         // 不传 location 字段
       },
       success: (res) => {
@@ -344,7 +344,7 @@ Page({
       wx.request({
         url: "https://api.map.baidu.com/reverse_geocoding/v3/",
         data: {
-          ak: "HMTDFoAFWWa3v7W488y7OFN9ntfRTwDy",
+          ak: "xYWn15KPWWsG37Rsnd3M3NPWKlrf3RUJ",
           output: "json",
           location: `${item.location.lat},${item.location.lng}`
         },

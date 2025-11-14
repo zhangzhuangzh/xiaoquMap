@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "小区定位",
+  "navigationBarTitleText": "众华智家街道查询",
   "usingComponents": {
     "cloud-tip-modal": "/components/cloudTipModal/index"
   }
